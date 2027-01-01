@@ -119,3 +119,62 @@ export function computeHistoryStats(
     longestGapDays: longestGap,
   };
 }
+
+export interface RollingWeek {
+  /** 7 entries ordered Monday (0) through Sunday (6) */
+  days: string[];
+  /** Short month label shown when a new month starts in this week */
+  monthLabel: string | null;
+}
+
+export interface RollingHeatmapData {
+  weeks: RollingWeek[];
+  /** Distinct calendar years spanned by the rolling range (e.g. [2026, 2027]) */
+  years: number[];
+}
+
+/**
+ * Builds a Monday–Sunday rolling grid ending on the week containing `todayStr`.
+ * Used for compact activity heatmaps (26 weeks desktop, 12 weeks mobile).
+ */
+export function buildRollingWeeks(
+  todayStr: string,
+  weekCount: number,
+): RollingHeatmapData {
+  const today = Temporal.PlainDate.from(todayStr);
+  const currentWeekMonday = today.subtract({ days: today.dayOfWeek - 1 });
+  const firstMonday = currentWeekMonday.subtract({
+    days: (weekCount - 1) * 7,
+  });
+
+  const yearSet = new Set<number>();
+  const weeks: RollingWeek[] = [];
+  let prevMonth = -1;
+
+  for (let w = 0; w < weekCount; w += 1) {
+    const weekStart = firstMonday.add({ days: w * 7 });
+    const days: string[] = [];
+    let monthLabel: string | null = null;
+
+    for (let d = 0; d < 7; d += 1) {
+      const date = weekStart.add({ days: d });
+      yearSet.add(date.year);
+      days.push(date.toString());
+
+      // Place month label above the week that contains the 1st (or on the first column).
+      if (date.day === 1 || (w === 0 && d === 0)) {
+        if (date.month !== prevMonth) {
+          monthLabel = SHORT_MONTH_LABELS[date.month - 1] ?? null;
+          prevMonth = date.month;
+        }
+      }
+    }
+
+    weeks.push({ days, monthLabel });
+  }
+
+  return {
+    weeks,
+    years: Array.from(yearSet).sort((a, b) => a - b),
+  };
+}

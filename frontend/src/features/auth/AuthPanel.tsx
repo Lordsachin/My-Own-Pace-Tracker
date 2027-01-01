@@ -81,7 +81,7 @@ export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
         </button>
 
         {error && (
-          <p className="w-full text-xs text-error" role="alert">
+          <p className="w-full text-xs text-accent" role="alert">
             {error}
           </p>
         )}
@@ -90,22 +90,22 @@ export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-surface p-8">
+    <section className="border-t border-border pt-8">
       <div className="flex items-center justify-between gap-4">
         <h2 className="font-serif text-3xl font-normal text-text">
           {mode === "login" ? "Sign in" : "Create account"}
         </h2>
 
-        <div className="flex rounded-lg border border-border bg-bg p-1 text-xs">
+        <div className="flex border border-border p-1 text-xs">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setError(null);
             }}
-            className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+            className={`px-3 py-1 font-medium transition-colors ${
               mode === "login"
-                ? "bg-surface-raised text-text"
+                ? "bg-accent text-bg"
                 : "text-muted hover:text-text"
             }`}
           >
@@ -117,9 +117,9 @@ export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
               setMode("register");
               setError(null);
             }}
-            className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+            className={`px-3 py-1 font-medium transition-colors ${
               mode === "register"
-                ? "bg-surface-raised text-text"
+                ? "bg-accent text-bg"
                 : "text-muted hover:text-text"
             }`}
           >
@@ -173,7 +173,7 @@ export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
         </div>
 
         {error && (
-          <p className="text-xs text-error" role="alert">
+          <p className="text-xs text-accent" role="alert">
             {error}
           </p>
         )}
@@ -181,7 +181,7 @@ export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="w-full rounded-md bg-accent px-4 py-2.5 text-sm font-medium text-bg transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
         >
           {submitting
             ? mode === "register"

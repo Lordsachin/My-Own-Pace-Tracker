@@ -3,14 +3,16 @@ import type { AuthUser } from "../features/auth/types";
 
 interface DashboardHeaderProps {
   user: AuthUser;
-  onNewEvent: () => void;
+  onAddActivity: () => void;
   onSignOut: () => void;
+  onHome?: () => void;
 }
 
 export function DashboardHeader({
   user,
-  onNewEvent,
+  onAddActivity,
   onSignOut,
+  onHome,
 }: DashboardHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -36,18 +38,28 @@ export function DashboardHeader({
   }, [menuOpen]);
 
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-border py-5">
-      <span className="font-serif text-2xl tracking-tight text-text">
-        Time Since
-      </span>
-
-      <div className="flex items-center gap-3 sm:gap-5">
+    <header className="flex items-center justify-between gap-4 border-b border-border py-6">
+      {onHome ? (
         <button
           type="button"
-          onClick={onNewEvent}
-          className="rounded-md bg-accent px-3.5 py-2 text-xs font-medium text-bg transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:text-sm"
+          onClick={onHome}
+          className="font-serif text-2xl font-normal tracking-normal text-text transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
-          New event
+          My Own Pace
+        </button>
+      ) : (
+        <span className="font-serif text-2xl font-normal tracking-normal text-text">
+          My Own Pace
+        </span>
+      )}
+
+      <div className="flex items-center gap-4 sm:gap-6">
+        <button
+          type="button"
+          onClick={onAddActivity}
+          className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-bg transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:text-sm"
+        >
+          Add activity
         </button>
 
         <div className="relative" ref={menuRef}>
@@ -64,7 +76,7 @@ export function DashboardHeader({
           {menuOpen && (
             <div
               role="menu"
-              className="absolute right-0 mt-2 w-56 border border-border bg-surface p-3"
+              className="absolute right-0 z-30 mt-2 w-56 border border-border bg-surface p-3"
             >
               <p className="truncate border-b border-border pb-2.5 text-xs text-muted">
                 {user.email}

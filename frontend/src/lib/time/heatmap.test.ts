@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
 import {
+  buildRollingWeeks,
   buildYearMonths,
   computeHistoryStats,
   getTodayInTimeZone,
@@ -62,5 +63,26 @@ describe("computeHistoryStats", () => {
     expect(stats.totalLogs).toBe(3);
     expect(stats.averageGapDays).toBe(7.5);
     expect(stats.longestGapDays).toBe(10);
+  });
+});
+
+describe("buildRollingWeeks", () => {
+  it("returns 26 Monday-Sunday weeks and both years when crossing Jan 1", () => {
+    const rolling = buildRollingWeeks("2027-01-01", 26);
+    expect(rolling.weeks).toHaveLength(26);
+    expect(rolling.years).toEqual([2026, 2027]);
+
+    const lastWeek = rolling.weeks[25]!;
+    expect(lastWeek.days).toHaveLength(7);
+    // 2027-01-01 is a Friday -> index 4 (Mon=0..Fri=4)
+    expect(lastWeek.days[4]).toBe("2027-01-01");
+    expect(lastWeek.days[0]).toBe("2026-12-28");
+    expect(lastWeek.monthLabel).toBe("Jan");
+  });
+
+  it("returns 12 weeks for compact mobile view within a single year", () => {
+    const rolling = buildRollingWeeks("2026-09-15", 12);
+    expect(rolling.weeks).toHaveLength(12);
+    expect(rolling.years).toEqual([2026]);
   });
 });

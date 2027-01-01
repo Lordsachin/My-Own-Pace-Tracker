@@ -1,5 +1,6 @@
 from flask import Flask
 
+from app.activities.routes import activities_bp
 from app.auth.routes import auth_bp
 from app.core.config import Settings, load_settings
 from app.core.db import init_db
@@ -19,6 +20,7 @@ def create_app(test_settings: Settings | None = None) -> Flask:
 
     app.register_blueprint(health_bp, url_prefix="/api")
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
+    app.register_blueprint(activities_bp, url_prefix="/api/activities")
     app.register_blueprint(events_bp, url_prefix="/api/events")
 
     return app

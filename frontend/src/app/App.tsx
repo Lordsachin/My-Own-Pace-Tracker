@@ -1,51 +1,66 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthPanel } from "../features/auth/AuthPanel";
 import { fetchCurrentUser, logoutAccount } from "../features/auth/api";
 import type { AuthUser } from "../features/auth/types";
-import { EventDetailView } from "../features/events/EventDetailView";
-import { EventDrawer } from "../features/events/EventDrawer";
-import { TimeRings } from "../features/events/TimeRings";
+import { ActivityDetailView } from "../features/activities/ActivityDetailView";
+import { ActivityDrawer } from "../features/activities/ActivityDrawer";
+import { ActivityRow } from "../features/activities/ActivityRow";
+import { LogDrawer } from "../features/activities/LogDrawer";
 import {
-  createEvent,
-  deleteEvent,
-  fetchEvents,
-  resetEventToday,
-  undoEventReset,
-  updateEvent,
-} from "../features/events/api";
-import type { EventInput, TrackedEvent } from "../features/events/types";
-import {
-  calculateElapsedTime,
-  formatDisplayDate,
-  formatElapsedCompact,
-  getYearRingProgress,
-} from "../lib/time/elapsed";
-import { getReminderStatus } from "../lib/time/reminder";
-import type { ReminderStatus } from "../lib/time/reminder";
+  createActivity,
+  createActivityLog,
+  deleteActivity,
+  fetchActivities,
+  updateActivity,
+} from "../features/activities/api";
+import type {
+  Activity,
+  ActivityInput,
+  ActivityLogInput,
+} from "../features/activities/types";
 import { DashboardHeader } from "./DashboardHeader";
+import { CursorAura } from "../components/ui/CursorAura";
+import { GrowthRingsBackground } from "../components/ui/GrowthRingsBackground";
+import { PlantDoodle } from "../components/ui/PlantDoodle";
+import { BottleWaveDoodle } from "../components/ui/BottleWaveDoodle";
+import { fetchRandomQuote, type Quote } from "../lib/quotes";
+import { countDistinctActiveWeeks } from "../lib/time/plant";
+import { getTodayInTimeZone } from "../lib/time/heatmap";
+import { fetchActivityLogs } from "../features/activities/api";
 
-function statusTextClass(status: ReminderStatus): string {
-  switch (status) {
-    case "overdue":
-      return "text-error";
-    case "due_soon":
-      return "text-accent";
-    case "on_track":
-      return "text-ok";
-  }
+function getDisplayName(email: string): string {
+  const local = email.split("@")[0]?.trim() ?? "";
+  if (!local) return "there";
+  const firstWord = local.replace(/[._-]+/g, " ").trim().split(/\s+/)[0] ?? "";
+  if (!firstWord) return "there";
+  return firstWord.charAt(0).toUpperCase() + firstWord.slice(1);
 }
 
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [events, setEvents] = useState<TrackedEvent[]>([]);
-  const [eventsLoading, setEventsLoading] = useState(false);
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+  const [selectedActivityId, setSelectedActivityId] = useState<number | null>(
+    null,
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<TrackedEvent | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [tick, setTick] = useState(0);
+  const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
+
+  const [logTarget, setLogTarget] = useState<{
+    activity: Activity;
+    date: string;
+  } | null>(null);
+  const [reloadSignal, setReloadSignal] = useState(0);
+  const [weekCountsByActivity, setWeekCountsByActivity] = useState<
+    Record<number, number>
+  >({});
+  const [activeWeeksByActivity, setActiveWeeksByActivity] = useState<
+    Record<number, string[]>
+  >({});
+  const [totalActiveWeeks, setTotalActiveWeeks] = useState(0);
+  const [quote, setQuote] = useState<Quote | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -67,122 +82,175 @@ export function App() {
 
   useEffect(() => {
     if (!user) {
-      setEvents([]);
-      setSelectedEventId(null);
+      setActivities([]);
+      setSelectedActivityId(null);
       setDrawerOpen(false);
-      setEditingEvent(null);
-      setConfirmDeleteId(null);
+      setEditingActivity(null);
+      setLogTarget(null);
+      setWeekCountsByActivity({});
+      setActiveWeeksByActivity({});
+      setTotalActiveWeeks(0);
       return;
     }
 
     let active = true;
-    setEventsLoading(true);
-    fetchEvents()
-      .then((items) => {
-        if (active) setEvents(items);
+    const controller = new AbortController();
+    fetchRandomQuote(controller.signal)
+      .then((nextQuote) => {
+        if (active) setQuote(nextQuote);
       })
       .catch(() => {
-        if (active) setEvents([]);
+        if (active) setQuote(null);
+      });
+    setLoading(true);
+    fetchActivities()
+      .then((items) => {
+        if (active) setActivities(items);
+      })
+      .catch(() => {
+        if (active) setActivities([]);
       })
       .finally(() => {
-        if (active) setEventsLoading(false);
+        if (active) setLoading(false);
       });
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [user]);
 
   useEffect(() => {
-    if (events.length === 0) return;
-    const intervalId = window.setInterval(() => {
-      setTick((value) => value + 1);
-    }, 30_000);
-    return () => window.clearInterval(intervalId);
-  }, [events.length]);
+    if (!user || activities.length === 0) {
+      setTotalActiveWeeks(0);
+      return;
+    }
 
-  const sortedEntries = useMemo(() => {
-    void tick;
-    return events
-      .map((event) => {
-        const effectiveDate = event.latest_reset_date ?? event.date;
-        const effectiveTime = event.latest_reset_date
-          ? undefined
-          : (event.time ?? undefined);
-        const input = {
-          date: effectiveDate,
-          time: effectiveTime,
-          timeZone: event.time_zone,
-        };
-        const elapsed = calculateElapsedTime(input);
-        const rings = getYearRingProgress(input);
-        const reminder = elapsed.isFuture
-          ? null
-          : getReminderStatus(elapsed.totalDays, event.remind_after_days);
-        return { event, effectiveDate, effectiveTime, elapsed, rings, reminder };
-      })
-      .sort((a, b) => {
-        const aOverdue = a.reminder?.status === "overdue";
-        const bOverdue = b.reminder?.status === "overdue";
-        if (aOverdue !== bOverdue) {
-          return aOverdue ? -1 : 1;
-        }
-        if (a.elapsed.isFuture !== b.elapsed.isFuture) {
-          return a.elapsed.isFuture ? 1 : -1;
-        }
-        return b.elapsed.totalDays - a.elapsed.totalDays;
-      });
-  }, [events, tick]);
+    let active = true;
+    const requests: Promise<{ daily_counts: Record<string, number> } | null>[] = [];
 
-  const selectedEvent = useMemo(
-    () => events.find((e) => e.id === selectedEventId) ?? null,
-    [events, selectedEventId],
+    for (const activity of activities) {
+      const todayStr = getTodayInTimeZone(activity.time_zone);
+      const endYear = Number(todayStr.slice(0, 4));
+      const startYear = Math.min(
+        endYear,
+        Number(activity.start_date.slice(0, 4)) || endYear,
+      );
+      for (let yr = startYear; yr <= endYear; yr += 1) {
+        requests.push(fetchActivityLogs(activity.id, yr).catch(() => null));
+      }
+    }
+
+    Promise.all(requests).then((results) => {
+      if (!active) return;
+      const countsList = results
+        .filter((r): r is { daily_counts: Record<string, number> } => r !== null)
+        .map((r) => r.daily_counts);
+      setTotalActiveWeeks(countDistinctActiveWeeks(countsList));
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [user, activities, reloadSignal]);
+
+  const handleWeekCountReport = useCallback(
+    (activityId: number, count: number) => {
+      setWeekCountsByActivity((prev) =>
+        prev[activityId] === count ? prev : { ...prev, [activityId]: count },
+      );
+    },
+    [],
   );
 
-  const heroEntry = sortedEntries[0] ?? null;
-  const ledgerEntries = sortedEntries.slice(1);
+  const handleActiveWeeksReport = useCallback(
+    (activityId: number, weekKeys: string[]) => {
+      setActiveWeeksByActivity((prev) => {
+        const existing = prev[activityId];
+        if (
+          existing &&
+          existing.length === weekKeys.length &&
+          existing.every((k, i) => k === weekKeys[i])
+        ) {
+          return prev;
+        }
+        return { ...prev, [activityId]: weekKeys };
+      });
+    },
+    [],
+  );
 
-  function replaceEvent(updated: TrackedEvent) {
-    setEvents((prev) =>
+  const allActiveWeekKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const activity of activities) {
+      for (const wk of activeWeeksByActivity[activity.id] ?? []) {
+        set.add(wk);
+      }
+    }
+    return Array.from(set).sort();
+  }, [activities, activeWeeksByActivity]);
+
+  const totalSessionsThisWeek = useMemo(() => {
+    let sum = 0;
+    for (const activity of activities) {
+      sum += weekCountsByActivity[activity.id] ?? 0;
+    }
+    return sum;
+  }, [activities, weekCountsByActivity]);
+
+  const selectedActivity = useMemo(
+    () => activities.find((a) => a.id === selectedActivityId) ?? null,
+    [activities, selectedActivityId],
+  );
+
+  function replaceActivity(updated: Activity) {
+    setActivities((prev) =>
       prev.map((item) => (item.id === updated.id ? updated : item)),
     );
   }
 
-  async function handleSaveEvent(
-    input: EventInput,
+  async function handleSaveActivity(
+    input: ActivityInput,
     editingId: number | null,
   ): Promise<void> {
     if (editingId !== null) {
-      const updated = await updateEvent(editingId, input);
-      replaceEvent(updated);
-      setEditingEvent(null);
+      const updated = await updateActivity(editingId, input);
+      replaceActivity(updated);
+      setEditingActivity(null);
     } else {
-      const created = await createEvent(input);
-      setEvents((prev) => [created, ...prev]);
+      const created = await createActivity(input);
+      setActivities((prev) => [created, ...prev]);
     }
   }
 
-  async function handleDeleteEvent(eventId: number): Promise<void> {
-    await deleteEvent(eventId);
-    setEvents((prev) => prev.filter((item) => item.id !== eventId));
-    setConfirmDeleteId(null);
-    if (selectedEventId === eventId) {
-      setSelectedEventId(null);
+  async function handleDeleteActivity(activityId: number): Promise<void> {
+    await deleteActivity(activityId);
+    setActivities((prev) => prev.filter((item) => item.id !== activityId));
+    setWeekCountsByActivity((prev) => {
+      const next = { ...prev };
+      delete next[activityId];
+      return next;
+    });
+    setActiveWeeksByActivity((prev) => {
+      const next = { ...prev };
+      delete next[activityId];
+      return next;
+    });
+    if (selectedActivityId === activityId) {
+      setSelectedActivityId(null);
     }
-    if (editingEvent?.id === eventId) {
-      setEditingEvent(null);
+    if (editingActivity?.id === activityId) {
+      setEditingActivity(null);
       setDrawerOpen(false);
     }
   }
 
-  async function handleResetToday(eventId: number): Promise<void> {
-    const updated = await resetEventToday(eventId);
-    replaceEvent(updated);
-  }
-
-  async function handleUndoReset(eventId: number): Promise<void> {
-    const updated = await undoEventReset(eventId);
-    replaceEvent(updated);
+  async function handleSaveDateLog(input: ActivityLogInput) {
+    if (!logTarget) return;
+    const res = await createActivityLog(logTarget.activity.id, input);
+    replaceActivity(res.activity);
+    setReloadSignal((k) => k + 1);
+    setLogTarget(null);
   }
 
   async function handleSignOut(): Promise<void> {
@@ -191,13 +259,12 @@ export function App() {
   }
 
   function openNewDrawer() {
-    setEditingEvent(null);
+    setEditingActivity(null);
     setDrawerOpen(true);
   }
 
-  function openEditDrawer(event: TrackedEvent) {
-    setEditingEvent(event);
-    setConfirmDeleteId(null);
+  function openEditDrawer(activity: Activity) {
+    setEditingActivity(activity);
     setDrawerOpen(true);
   }
 
@@ -214,11 +281,11 @@ export function App() {
       <main className="min-h-screen bg-bg px-6 py-16 text-text">
         <div className="mx-auto flex w-full max-w-md flex-col gap-10">
           <header className="text-center">
-            <h1 className="font-serif text-5xl font-normal tracking-tight text-text">
-              Time Since
+            <h1 className="font-serif text-5xl font-normal tracking-normal text-text">
+              My Own Pace
             </h1>
             <p className="mt-2 text-sm text-muted">
-              A quiet almanac for the moments that mark your life.
+              Progress without pressure.
             </p>
           </header>
 
@@ -228,345 +295,117 @@ export function App() {
     );
   }
 
+  const displayName = getDisplayName(user.email);
+
   return (
-    <div className="min-h-screen bg-bg text-text">
-      <div className="mx-auto flex w-full max-w-4xl flex-col px-5 pb-20 sm:px-8">
+    <div className="relative min-h-screen bg-bg text-text">
+      <CursorAura />
+      <GrowthRingsBackground weekKeys={allActiveWeekKeys} />
+      <PlantDoodle activeWeeks={totalActiveWeeks} />
+      <BottleWaveDoodle />
+      <div className="relative z-10 mx-auto w-full max-w-[1040px] px-5 pb-20 sm:px-8">
         <DashboardHeader
           user={user}
-          onNewEvent={openNewDrawer}
+          onAddActivity={openNewDrawer}
           onSignOut={() => void handleSignOut()}
+          onHome={() => setSelectedActivityId(null)}
         />
 
-        {eventsLoading ? (
+        {loading ? (
           <main className="py-24 text-center">
-            <p className="text-sm text-muted">Loading your almanac…</p>
+            <p className="text-sm text-muted">Loading…</p>
           </main>
-        ) : selectedEvent ? (
-          <EventDetailView
-            event={selectedEvent}
-            onBack={() => setSelectedEventId(null)}
-            onEdit={openEditDrawer}
-            onDelete={(id) => void handleDeleteEvent(id)}
-            onResetToday={(id) => void handleResetToday(id)}
-            onUndoReset={(id) => void handleUndoReset(id)}
-            onEventUpdated={replaceEvent}
+        ) : selectedActivity ? (
+          <ActivityDetailView
+            activity={selectedActivity}
+            onBack={() => setSelectedActivityId(null)}
+            onEditActivity={openEditDrawer}
+            onDeleteActivity={(id) => void handleDeleteActivity(id)}
+            onActivityUpdated={(updated) => {
+              replaceActivity(updated);
+              setReloadSignal((k) => k + 1);
+            }}
           />
-        ) : !heroEntry ? (
-          <main className="flex flex-col items-center py-24 text-center">
-            <svg
-              width="120"
-              height="120"
-              viewBox="0 0 120 120"
-              className="mb-8"
-              aria-hidden="true"
-            >
-              <circle
-                cx="60"
-                cy="60"
-                r="48"
-                fill="none"
-                stroke="var(--color-border)"
-                strokeWidth="1"
-              />
-              <circle
-                cx="60"
-                cy="60"
-                r="34"
-                fill="none"
-                stroke="var(--color-border-strong)"
-                strokeWidth="1"
-              />
-              <circle cx="60" cy="60" r="2.5" fill="var(--color-accent)" />
-            </svg>
-
-            <h1 className="font-serif text-4xl font-normal tracking-tight text-text sm:text-5xl">
-              Your almanac is empty
-            </h1>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted">
-              Record a date that matters to you. Time Since keeps quiet count of
-              every day, month, and year since.
-            </p>
-            <button
-              type="button"
-              onClick={openNewDrawer}
-              className="mt-8 rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-bg transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              Add your first event
-            </button>
-          </main>
         ) : (
-          <main className="flex flex-col gap-16 pt-12 sm:pt-16">
-            <section
-              aria-label="Featured event"
-              className="flex flex-col items-start justify-between gap-12 md:flex-row md:items-center"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-[11px] font-medium tracking-[0.22em] text-muted uppercase">
-                    {heroEntry.reminder?.status === "overdue"
-                      ? "Needs attention"
-                      : heroEntry.elapsed.isFuture
-                        ? "Upcoming"
-                        : "Longest running"}
-                  </p>
-                  {heroEntry.reminder && (
-                    <span
-                      className={`text-[11px] font-medium tracking-wide ${statusTextClass(heroEntry.reminder.status)}`}
-                    >
-                      · {heroEntry.reminder.label}
-                    </span>
-                  )}
-                </div>
-
-                <h1 className="mt-3 font-serif text-3xl font-normal tracking-tight text-text sm:text-4xl">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedEventId(heroEntry.event.id)}
-                    className="text-left transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-                  >
-                    {heroEntry.event.title}
-                  </button>
+          <main className="pt-12 sm:pt-16">
+            <section className="flex flex-col gap-5 pb-10 sm:flex-row sm:items-end sm:gap-10">
+              <div className="shrink-0">
+                <h1 className="font-serif text-5xl font-normal tracking-tight text-text sm:text-6xl">
+                  Hello, {displayName}
                 </h1>
-
-                <p className="mt-1.5 text-sm text-muted">
-                  {formatDisplayDate(heroEntry.effectiveDate)}
-                  {heroEntry.effectiveTime
-                    ? ` · ${heroEntry.effectiveTime}`
-                    : ""}
-                  {" · "}
-                  {heroEntry.event.time_zone}
-                  {heroEntry.event.latest_reset_date ? " · Reset" : ""}
+                <p className="mt-2 text-sm text-muted tabular-nums">
+                  {activities.length === 0
+                    ? "No activities yet."
+                    : `${totalSessionsThisWeek} ${totalSessionsThisWeek === 1 ? "session" : "sessions"} this week`}
                 </p>
+              </div>
 
-                <div className="mt-8 flex items-baseline gap-3">
-                  <span className="font-serif text-7xl leading-none font-normal tracking-tight text-accent tabular-nums sm:text-8xl">
-                    {heroEntry.elapsed.totalDays.toLocaleString()}
-                  </span>
-                  <span className="text-sm text-muted">
-                    {heroEntry.elapsed.totalDays === 1 ? "day" : "days"}
-                  </span>
-                </div>
-
-                <p className="mt-4 text-sm text-text/90">
-                  {heroEntry.elapsed.years}{" "}
-                  {heroEntry.elapsed.years === 1 ? "year" : "years"}
-                  {" · "}
-                  {heroEntry.elapsed.months}{" "}
-                  {heroEntry.elapsed.months === 1 ? "month" : "months"}
-                  {" · "}
-                  {heroEntry.elapsed.days}{" "}
-                  {heroEntry.elapsed.days === 1 ? "day" : "days"}
-                </p>
-
-                {heroEntry.effectiveTime && (
-                  <p className="mt-1.5 text-xs tracking-wide text-muted tabular-nums">
-                    {String(heroEntry.elapsed.hours).padStart(2, "0")}h{" "}
-                    {String(heroEntry.elapsed.minutes).padStart(2, "0")}m
+              {quote && (
+                <blockquote className="max-w-lg border-l border-accent pl-5 pb-0.5">
+                  <p className="font-serif text-2xl leading-snug text-text italic sm:text-3xl">
+                    “{quote.text}”
                   </p>
-                )}
-
-                <div className="mt-7 flex flex-wrap items-center gap-5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedEventId(heroEntry.event.id)}
-                    className="text-text transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  >
-                    History
-                  </button>
-
-                  {heroEntry.event.remind_after_days != null && (
-                    <button
-                      type="button"
-                      onClick={() => void handleResetToday(heroEntry.event.id)}
-                      className="rounded-md border border-border-strong px-3 py-1.5 text-text transition-colors hover:border-accent hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    >
-                      Did it today
-                    </button>
-                  )}
-
-                  {heroEntry.event.latest_reset_date && (
-                    <button
-                      type="button"
-                      onClick={() => void handleUndoReset(heroEntry.event.id)}
-                      className="text-muted transition-colors hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    >
-                      Undo
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => openEditDrawer(heroEntry.event)}
-                    className="text-muted transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  >
-                    Edit
-                  </button>
-
-                  {confirmDeleteId === heroEntry.event.id ? (
-                    <span className="flex items-center gap-3">
-                      <span className="text-muted">Delete this event?</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteEvent(heroEntry.event.id)}
-                        className="font-medium text-error hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                      >
-                        Confirm
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="text-muted hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                      >
-                        Cancel
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(heroEntry.event.id)}
-                      className="text-muted transition-colors hover:text-error focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    >
-                      Delete
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="w-full shrink-0 md:w-auto">
-                <TimeRings
-                  completedYears={heroEntry.rings.completedYears}
-                  currentYearProgress={heroEntry.rings.currentYearProgress}
-                  isFuture={heroEntry.rings.isFuture}
-                />
-              </div>
+                </blockquote>
+              )}
             </section>
 
-            {ledgerEntries.length > 0 && (
-              <section aria-label="All events" className="pt-4">
-                <h2 className="border-b border-border pb-3 text-[11px] font-medium tracking-[0.22em] text-muted uppercase">
-                  All events
-                </h2>
-
-                <ul className="divide-y divide-border">
-                  {ledgerEntries.map(
-                    ({ event, effectiveDate, elapsed, reminder }, index) => (
-                      <li
-                        key={event.id}
-                        className="animate-ledger-in flex flex-col gap-3 py-5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
-                        style={{ animationDelay: `${index * 55}ms` }}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-baseline gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedEventId(event.id)}
-                              className="truncate text-left text-base font-medium text-text transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                            >
-                              {event.title}
-                            </button>
-                            {reminder && (
-                              <span
-                                className={`text-[11px] font-medium ${statusTextClass(reminder.status)}`}
-                              >
-                                {reminder.label}
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-xs text-muted">
-                            {formatDisplayDate(effectiveDate)}
-                            {event.latest_reset_date ? " · Reset" : ""}
-                            {elapsed.isFuture ? " · Upcoming" : ""}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-baseline justify-between gap-4 sm:justify-end sm:gap-5">
-                          <span className="font-serif text-2xl text-accent tabular-nums sm:text-3xl">
-                            {formatElapsedCompact(elapsed)}
-                          </span>
-
-                          <div className="flex flex-wrap items-center gap-3 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedEventId(event.id)}
-                              className="text-muted transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                            >
-                              History
-                            </button>
-
-                            {event.remind_after_days != null && (
-                              <button
-                                type="button"
-                                onClick={() => void handleResetToday(event.id)}
-                                className="text-text transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                              >
-                                Did it today
-                              </button>
-                            )}
-
-                            {event.latest_reset_date && (
-                              <button
-                                type="button"
-                                onClick={() => void handleUndoReset(event.id)}
-                                className="text-muted transition-colors hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                              >
-                                Undo
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => openEditDrawer(event)}
-                              className="text-muted transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                            >
-                              Edit
-                            </button>
-
-                            {confirmDeleteId === event.id ? (
-                              <span className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleDeleteEvent(event.id)
-                                  }
-                                  className="font-medium text-error hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                                >
-                                  Confirm
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="text-muted hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                                >
-                                  Cancel
-                                </button>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(event.id)}
-                                className="text-muted transition-colors hover:text-error focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                              >
-                                Delete
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </li>
-                    ),
-                  )}
-                </ul>
+            {activities.length === 0 ? (
+              <div className="border-t border-border py-12">
+                <p className="text-sm text-muted">
+                  Start by adding an activity you want to return to.
+                </p>
+                <button
+                  type="button"
+                  onClick={openNewDrawer}
+                  className="mt-5 rounded-md bg-accent px-4 py-2 text-sm font-medium text-bg transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Add activity
+                </button>
+              </div>
+            ) : (
+              <section
+                aria-label="Activities"
+                className="divide-y divide-border border-t border-border"
+              >
+                {activities.map((activity) => (
+                  <ActivityRow
+                    key={activity.id}
+                    activity={activity}
+                    onOpenDetail={setSelectedActivityId}
+                    onEdit={openEditDrawer}
+                    onDelete={(id) => void handleDeleteActivity(id)}
+                    onActivityUpdated={replaceActivity}
+                    onSelectDate={(act, dateStr) =>
+                      setLogTarget({ activity: act, date: dateStr })
+                    }
+                    onWeekCountReport={handleWeekCountReport}
+                    onActiveWeeksReport={handleActiveWeeksReport}
+                    reloadSignal={reloadSignal}
+                  />
+                ))}
               </section>
             )}
           </main>
         )}
       </div>
 
-      <EventDrawer
+      <ActivityDrawer
         open={drawerOpen}
-        editingEvent={editingEvent}
+        editingActivity={editingActivity}
         onClose={() => setDrawerOpen(false)}
-        onSave={handleSaveEvent}
+        onSave={handleSaveActivity}
       />
+
+      {logTarget && (
+        <LogDrawer
+          open={true}
+          activity={logTarget.activity}
+          editingLog={null}
+          initialDate={logTarget.date}
+          onClose={() => setLogTarget(null)}
+          onSave={handleSaveDateLog}
+        />
+      )}
     </div>
   );
 }
