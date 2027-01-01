@@ -21,6 +21,8 @@ interface ActivityRowProps {
   onWeekCountReport: (activityId: number, count: number) => void;
   onActiveWeeksReport: (activityId: number, weekKeys: string[]) => void;
   reloadSignal: number;
+  /** Non-null only on the one-time initial dashboard opening stagger. */
+  enterDelayMs?: number | null;
 }
 
 export function ActivityRow({
@@ -33,6 +35,7 @@ export function ActivityRow({
   onWeekCountReport,
   onActiveWeeksReport,
   reloadSignal,
+  enterDelayMs = null,
 }: ActivityRowProps) {
   const today = useMemo(
     () => getTodayInTimeZone(activity.time_zone),
@@ -51,6 +54,7 @@ export function ActivityRow({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [localReload, setLocalReload] = useState(0);
+  const [monthBumpKey, setMonthBumpKey] = useState(0);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -128,6 +132,7 @@ export function ActivityRow({
     try {
       const res = await createActivityLog(activity.id, { date: today });
       setLastLoggedId(res.log.id);
+      setMonthBumpKey((k) => k + 1);
       onActivityUpdated(res.activity);
       setLocalReload((k) => k + 1);
     } finally {
@@ -141,6 +146,7 @@ export function ActivityRow({
     try {
       const res = await deleteActivityLog(activity.id, lastLoggedId);
       setLastLoggedId(null);
+      setMonthBumpKey((k) => k + 1);
       onActivityUpdated(res.activity);
       setLocalReload((k) => k + 1);
     } finally {
@@ -149,7 +155,14 @@ export function ActivityRow({
   }
 
   return (
-    <article className="py-8">
+    <article
+      className={`py-8 ${enterDelayMs !== null ? "animate-dash-enter" : ""}`}
+      style={
+        enterDelayMs !== null
+          ? { animationDelay: `${enterDelayMs}ms` }
+          : undefined
+      }
+    >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
         <div className="min-w-0 flex-1">
           <h2 className="font-serif text-3xl font-normal tracking-tight text-text sm:text-4xl">
@@ -172,7 +185,12 @@ export function ActivityRow({
 
         <div className="flex flex-wrap items-end justify-between gap-6 sm:justify-end">
           <div className="flex items-baseline gap-2">
-            <span className="font-serif text-5xl leading-none font-normal text-accent tabular-nums sm:text-6xl">
+            <span
+              key={monthBumpKey > 0 ? `bump-${monthBumpKey}` : "initial"}
+              className={`font-serif text-5xl leading-none font-normal text-accent tabular-nums sm:text-6xl ${
+                monthBumpKey > 0 ? "animate-number-blur-in" : ""
+              }`}
+            >
               {monthSessions}
             </span>
             <span className="text-xs text-muted">this month</span>
@@ -282,12 +300,14 @@ export function ActivityRow({
       </div>
 
       {showHeatmap && (
-        <RollingActivityHeatmap
-          activityTitle={activity.title}
-          today={today}
-          dailyCounts={dailyCounts}
-          onSelectDate={(dateStr) => onSelectDate(activity, dateStr)}
-        />
+        <div className="animate-heatmap-unfold">
+          <RollingActivityHeatmap
+            activityTitle={activity.title}
+            today={today}
+            dailyCounts={dailyCounts}
+            onSelectDate={(dateStr) => onSelectDate(activity, dateStr)}
+          />
+        </div>
       )}
     </article>
   );

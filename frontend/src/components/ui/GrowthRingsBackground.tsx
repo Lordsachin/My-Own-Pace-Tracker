@@ -68,24 +68,31 @@ export function GrowthRingsBackground({
         className="h-full w-full"
         fill="none"
       >
-        {basePaths.map((ring) => (
+        {basePaths.map((ring, idx) => (
           <path
             key={ring.key}
             d={ring.d}
+            pathLength={1}
             stroke="#E8C547"
             strokeOpacity={0.28}
             strokeWidth={1.25}
+            strokeLinecap="round"
+            className="animate-doodle-draw"
+            style={{ animationDelay: `${idx * 120}ms` }}
           />
         ))}
 
-        {activityPaths.map((ring) => (
+        {activityPaths.map((ring, idx) => (
           <path
             key={ring.key}
             d={ring.d}
+            pathLength={1}
             stroke="#E8C547"
             strokeOpacity={ring.opacity}
             strokeWidth={1.25}
-            className="animate-growth-ring-in"
+            strokeLinecap="round"
+            className="animate-doodle-draw"
+            style={{ animationDelay: `${(BASE_GROWTH_RINGS + idx) * 120}ms` }}
           />
         ))}
       </svg>

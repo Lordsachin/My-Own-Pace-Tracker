@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthPanel } from "../features/auth/AuthPanel";
+import { SignInIntro } from "../features/auth/intro/SignInIntro";
 import { fetchCurrentUser, logoutAccount } from "../features/auth/api";
 import type { AuthUser } from "../features/auth/types";
 import { ActivityDetailView } from "../features/activities/ActivityDetailView";
@@ -22,8 +23,17 @@ import { DashboardHeader } from "./DashboardHeader";
 import { CursorAura } from "../components/ui/CursorAura";
 import { GrowthRingsBackground } from "../components/ui/GrowthRingsBackground";
 import { PlantDoodle } from "../components/ui/PlantDoodle";
+import { PlanetDoodles } from "../components/ui/PlanetDoodles";
+import { ConsistencyDoodles } from "../components/ui/ConsistencyDoodles";
+import { HabitDoodles } from "../components/ui/HabitDoodles";
 import { BottleWaveDoodle } from "../components/ui/BottleWaveDoodle";
 import { fetchRandomQuote, type Quote } from "../lib/quotes";
+import {
+  BACK_EXIT_MS,
+  DASHBOARD_MAX_DELAY_MS,
+  DASHBOARD_STAGGER_MS,
+  DETAIL_EXIT_MS,
+} from "../lib/motion";
 import { countDistinctActiveWeeks } from "../lib/time/plant";
 import { getTodayInTimeZone } from "../lib/time/heatmap";
 import { fetchActivityLogs } from "../features/activities/api";
@@ -39,6 +49,7 @@ function getDisplayName(email: string): string {
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [introSkipped, setIntroSkipped] = useState(false);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -61,6 +72,12 @@ export function App() {
   >({});
   const [totalActiveWeeks, setTotalActiveWeeks] = useState(0);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [viewPhase, setViewPhase] = useState<
+    "idle" | "exiting-to-detail" | "entering-detail" | "exiting-back" | "entering-back"
+  >("idle");
+  const hasPlayedDashboardIntroRef = useRef(false);
+  const [playIntroOnce, setPlayIntroOnce] = useState(false);
+  const transitionTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -90,6 +107,9 @@ export function App() {
       setWeekCountsByActivity({});
       setActiveWeeksByActivity({});
       setTotalActiveWeeks(0);
+      setViewPhase("idle");
+      hasPlayedDashboardIntroRef.current = false;
+      setPlayIntroOnce(false);
       return;
     }
 
@@ -111,7 +131,16 @@ export function App() {
         if (active) setActivities([]);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          if (!hasPlayedDashboardIntroRef.current) {
+            hasPlayedDashboardIntroRef.current = true;
+            setPlayIntroOnce(true);
+            window.setTimeout(() => {
+              setPlayIntroOnce(false);
+            }, 1250);
+          }
+        }
       });
 
     return () => {
@@ -258,6 +287,59 @@ export function App() {
     setUser(null);
   }
 
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+    };
+  }, []);
+
+  function openActivityDetail(activityId: number) {
+    if (viewPhase === "exiting-to-detail") return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setSelectedActivityId(activityId);
+      setViewPhase("idle");
+      return;
+    }
+
+    setPlayIntroOnce(false);
+    setViewPhase("exiting-to-detail");
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+    }
+    transitionTimerRef.current = window.setTimeout(() => {
+      setSelectedActivityId(activityId);
+      setViewPhase("entering-detail");
+      transitionTimerRef.current = window.setTimeout(() => {
+        setViewPhase("idle");
+      }, 520);
+    }, DETAIL_EXIT_MS);
+  }
+
+  function closeActivityDetail() {
+    if (selectedActivityId === null || viewPhase === "exiting-back") return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setSelectedActivityId(null);
+      setViewPhase("idle");
+      return;
+    }
+
+    setViewPhase("exiting-back");
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+    }
+    transitionTimerRef.current = window.setTimeout(() => {
+      setSelectedActivityId(null);
+      setViewPhase("entering-back");
+      transitionTimerRef.current = window.setTimeout(() => {
+        setViewPhase("idle");
+      }, 360);
+    }, BACK_EXIT_MS);
+  }
+
   function openNewDrawer() {
     setEditingActivity(null);
     setDrawerOpen(true);
@@ -278,18 +360,19 @@ export function App() {
 
   if (!user) {
     return (
-      <main className="min-h-screen bg-bg px-6 py-16 text-text">
-        <div className="mx-auto flex w-full max-w-md flex-col gap-10">
-          <header className="text-center">
-            <h1 className="font-serif text-5xl font-normal tracking-normal text-text">
-              My Own Pace
-            </h1>
-            <p className="mt-2 text-sm text-muted">
-              Progress without pressure.
-            </p>
-          </header>
+      <main className="min-h-screen overflow-x-hidden bg-bg px-6 py-12 text-text sm:py-16">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+          <SignInIntro
+            skipped={introSkipped}
+            onSkip={() => setIntroSkipped(true)}
+          />
 
-          <AuthPanel user={null} loading={false} onAuthChange={setUser} />
+          <AuthPanel
+            user={null}
+            loading={false}
+            onAuthChange={setUser}
+            onStartTyping={() => setIntroSkipped(true)}
+          />
         </div>
       </main>
     );
@@ -301,6 +384,9 @@ export function App() {
     <div className="relative min-h-screen bg-bg text-text">
       <CursorAura />
       <GrowthRingsBackground weekKeys={allActiveWeekKeys} />
+      <PlanetDoodles />
+      <ConsistencyDoodles />
+      <HabitDoodles />
       <PlantDoodle activeWeeks={totalActiveWeeks} />
       <BottleWaveDoodle />
       <div className="relative z-10 mx-auto w-full max-w-[1040px] px-5 pb-20 sm:px-8">
@@ -308,7 +394,7 @@ export function App() {
           user={user}
           onAddActivity={openNewDrawer}
           onSignOut={() => void handleSignOut()}
-          onHome={() => setSelectedActivityId(null)}
+          onHome={closeActivityDetail}
         />
 
         {loading ? (
@@ -316,20 +402,41 @@ export function App() {
             <p className="text-sm text-muted">Loading…</p>
           </main>
         ) : selectedActivity ? (
-          <ActivityDetailView
-            activity={selectedActivity}
-            onBack={() => setSelectedActivityId(null)}
-            onEditActivity={openEditDrawer}
-            onDeleteActivity={(id) => void handleDeleteActivity(id)}
-            onActivityUpdated={(updated) => {
-              replaceActivity(updated);
-              setReloadSignal((k) => k + 1);
-            }}
-          />
+          <div
+            className={
+              viewPhase === "entering-detail"
+                ? "animate-view-enter-detail"
+                : viewPhase === "exiting-back"
+                  ? "animate-view-exit-back"
+                  : ""
+            }
+          >
+            <ActivityDetailView
+              activity={selectedActivity}
+              onBack={closeActivityDetail}
+              onEditActivity={openEditDrawer}
+              onDeleteActivity={(id) => void handleDeleteActivity(id)}
+              onActivityUpdated={(updated) => {
+                replaceActivity(updated);
+                setReloadSignal((k) => k + 1);
+              }}
+            />
+          </div>
         ) : (
-          <main className="pt-12 sm:pt-16">
+          <main
+            className={`pt-12 sm:pt-16 ${
+              viewPhase === "exiting-to-detail"
+                ? "animate-view-exit-to-detail"
+                : viewPhase === "entering-back"
+                  ? "animate-view-enter-back"
+                  : ""
+            }`}
+          >
             <section className="flex flex-col gap-5 pb-10 sm:flex-row sm:items-end sm:gap-10">
-              <div className="shrink-0">
+              <div
+                className={`shrink-0 ${playIntroOnce ? "animate-dash-enter" : ""}`}
+                style={playIntroOnce ? { animationDelay: "0ms" } : undefined}
+              >
                 <h1 className="font-serif text-5xl font-normal tracking-tight text-text sm:text-6xl">
                   Hello, {displayName}
                 </h1>
@@ -341,7 +448,16 @@ export function App() {
               </div>
 
               {quote && (
-                <blockquote className="max-w-lg border-l border-accent pl-5 pb-0.5">
+                <blockquote
+                  className={`max-w-lg border-l border-accent pl-5 pb-0.5 ${
+                    playIntroOnce ? "animate-dash-enter" : ""
+                  }`}
+                  style={
+                    playIntroOnce
+                      ? { animationDelay: `${DASHBOARD_STAGGER_MS}ms` }
+                      : undefined
+                  }
+                >
                   <p className="font-serif text-2xl leading-snug text-text italic sm:text-3xl">
                     “{quote.text}”
                   </p>
@@ -350,7 +466,16 @@ export function App() {
             </section>
 
             {activities.length === 0 ? (
-              <div className="border-t border-border py-12">
+              <div
+                className={`border-t border-border py-12 ${
+                  playIntroOnce ? "animate-dash-enter" : ""
+                }`}
+                style={
+                  playIntroOnce
+                    ? { animationDelay: `${DASHBOARD_STAGGER_MS * 2}ms` }
+                    : undefined
+                }
+              >
                 <p className="text-sm text-muted">
                   Start by adding an activity you want to return to.
                 </p>
@@ -367,11 +492,11 @@ export function App() {
                 aria-label="Activities"
                 className="divide-y divide-border border-t border-border"
               >
-                {activities.map((activity) => (
+                {activities.map((activity, index) => (
                   <ActivityRow
                     key={activity.id}
                     activity={activity}
-                    onOpenDetail={setSelectedActivityId}
+                    onOpenDetail={openActivityDetail}
                     onEdit={openEditDrawer}
                     onDelete={(id) => void handleDeleteActivity(id)}
                     onActivityUpdated={replaceActivity}
@@ -381,6 +506,14 @@ export function App() {
                     onWeekCountReport={handleWeekCountReport}
                     onActiveWeeksReport={handleActiveWeeksReport}
                     reloadSignal={reloadSignal}
+                    enterDelayMs={
+                      playIntroOnce
+                        ? Math.min(
+                            DASHBOARD_MAX_DELAY_MS,
+                            (2 + index) * DASHBOARD_STAGGER_MS,
+                          )
+                        : null
+                    }
                   />
                 ))}
               </section>

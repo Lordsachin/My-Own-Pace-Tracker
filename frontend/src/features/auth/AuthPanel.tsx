@@ -7,11 +7,17 @@ interface AuthPanelProps {
   user: AuthUser | null;
   loading: boolean;
   onAuthChange: (user: AuthUser | null) => void;
+  onStartTyping?: () => void;
 }
 
 type AuthMode = "login" | "register";
 
-export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
+export function AuthPanel({
+  user,
+  loading,
+  onAuthChange,
+  onStartTyping,
+}: AuthPanelProps) {
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -142,7 +148,10 @@ export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
             required
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              onStartTyping?.();
+              setEmail(e.target.value);
+            }}
             placeholder="you@example.com"
             className="mt-1.5 w-full rounded-lg border border-border bg-bg px-3.5 py-2.5 text-sm text-text placeholder:text-subtle focus:border-accent focus:outline-none"
           />
@@ -164,7 +173,10 @@ export function AuthPanel({ user, loading, onAuthChange }: AuthPanelProps) {
               mode === "register" ? "new-password" : "current-password"
             }
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              onStartTyping?.();
+              setPassword(e.target.value);
+            }}
             placeholder={
               mode === "register" ? "At least 8 characters" : "Your password"
             }

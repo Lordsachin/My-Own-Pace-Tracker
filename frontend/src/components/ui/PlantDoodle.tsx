@@ -4,7 +4,7 @@ interface PlantDoodleProps {
   activeWeeks: number;
 }
 
-const STAGE_PATHS: Record<PlantStage, string[]> = {
+export const PLANT_STAGE_PATHS: Record<PlantStage, string[]> = {
   seed: [
     // Soft ground line
     "M54 188 C80 185, 118 186, 146 189",
@@ -83,7 +83,7 @@ const STAGE_PATHS: Record<PlantStage, string[]> = {
 
 export function PlantDoodle({ activeWeeks }: PlantDoodleProps) {
   const stage = getPlantStage(activeWeeks);
-  const paths = STAGE_PATHS[stage];
+  const paths = PLANT_STAGE_PATHS[stage];
 
   return (
     <div

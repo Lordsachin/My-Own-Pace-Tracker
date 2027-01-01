@@ -87,6 +87,136 @@
   }
 }
 
+/* Sign-in cinematic title sequence */
+@keyframes intro-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes intro-text-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(6);
+  }
+}
+
+@keyframes intro-art-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+    filter: blur(10px);
+  }
+}
+
+@keyframes intro-square-lit {
+  0% {
+    opacity: 0.14;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+}
+
+@keyframes intro-ring-expand {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1.12);
+  }
+}
+
+/* Dashboard transitions — enter animations use fill-mode: backwards so zero
+   transform or filter remains on containers once settled. */
+@keyframes dash-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes view-exit-to-detail {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.08);
+    filter: blur(8px);
+  }
+}
+
+@keyframes view-exit-back {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(8px);
+  }
+}
+
+@keyframes number-blur-in {
+  from {
+    opacity: 0.35;
+    transform: scale(0.94);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes heatmap-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
 .animate-ring-draw {
   animation: ring-draw 850ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -99,6 +229,66 @@
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   animation: doodle-draw 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-intro-enter {
+  animation: intro-enter 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-intro-text-exit {
+  animation: intro-text-exit 600ms cubic-bezier(0.64, 0, 0.78, 0) forwards;
+  transform-origin: center;
+}
+
+.animate-intro-art-exit {
+  animation: intro-art-exit 600ms cubic-bezier(0.64, 0, 0.78, 0) forwards;
+}
+
+.animate-intro-square-lit {
+  opacity: 0.14;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: intro-square-lit 550ms ease-out forwards;
+}
+
+.animate-intro-ring-expand {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 120px 80px;
+  animation: intro-ring-expand 2600ms ease-out forwards;
+}
+
+.animate-dash-enter {
+  animation: dash-enter 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-view-exit-to-detail {
+  animation: view-exit-to-detail 300ms cubic-bezier(0.64, 0, 0.78, 0) forwards;
+  transform-origin: center top;
+}
+
+.animate-view-enter-detail {
+  animation: dash-enter 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transform-origin: center top;
+}
+
+.animate-view-exit-back {
+  animation: view-exit-back 220ms cubic-bezier(0.64, 0, 0.78, 0) forwards;
+  transform-origin: center top;
+}
+
+.animate-view-enter-back {
+  animation: dash-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transform-origin: center top;
+}
+
+.animate-number-blur-in {
+  display: inline-block;
+  animation: number-blur-in 350ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-heatmap-unfold {
+  animation: heatmap-unfold 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-drawer-panel {

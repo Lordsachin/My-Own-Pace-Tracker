@@ -43,12 +43,12 @@ export function DashboardHeader({
         <button
           type="button"
           onClick={onHome}
-          className="font-serif text-2xl font-normal tracking-normal text-text transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          className="font-serif text-3xl font-normal tracking-normal text-text transition-colors hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:text-4xl"
         >
           My Own Pace
         </button>
       ) : (
-        <span className="font-serif text-2xl font-normal tracking-normal text-text">
+        <span className="font-serif text-3xl font-normal tracking-normal text-text sm:text-4xl">
           My Own Pace
         </span>
       )}
