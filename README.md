@@ -1,13 +1,56 @@
-# Time Since
+# My Own Pace
 
-A minimalist web app that tracks important life events and shows how much time has passed since each one.
+A minimalist, calm personal pace tracker for recording activities you want to return to, logging sessions over time, and visualizing consistency with heatmaps, growth rings, and hand-drawn SVG doodles.
 
-This README covers **Phase 0 (Project Setup)**: a React + TypeScript page that calls a Flask health-check endpoint (`/api/health`) and displays whether the API is reachable.
+## Features
 
-## Structure
+- **Account authentication** — email/password registration, login, logout, and session persistence using server-side sessions stored in `HttpOnly`, `SameSite=Lax` cookies (never `localStorage`).
+- **Activities & session logs** — create, edit, and delete activities; log, edit, and remove dated sessions; view yearly/rolling activity heatmaps, weekly session counts, and `week` / `month` / `year` analytics.
+- **Time-since events** — companion `/api/events` API for tracking elapsed time since key dates, resets, and event history heatmaps (with IANA time zones).
+- **Minimal dark UI & subtle motion** — near-black canvas, soft off-white text, `Instrument Serif` + `Inter` typography, global `prefers-reduced-motion` support, and self-drawing SVG artwork:
+  - `GrowthRingsBackground` (top-right, expands with active weeks)
+  - `PlantDoodle` (bottom-left, grows through stages as active weeks accumulate)
+  - `PlanetDoodles`, `ConsistencyDoodles`, and `HabitDoodles` (left margin)
+  - `BottleWaveDoodle` (bottom-right)
+  - Sign-in intro sequence and cursor aura
 
-- `backend/` — Flask API with an app factory, `GET /api/health`, `index.py` Vercel entry point, `.python-version`, `requirements.txt`, and `tests/`.
-- `frontend/` — Vite + React + TypeScript (strict) + Tailwind CSS app with a dev proxy forwarding `/api` requests to the local Flask server.
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript (strict), Vite 6, Tailwind CSS 4, `@js-temporal/polyfill`, Vitest
+- **Backend:** Python 3.14, Flask 3.1, SQLAlchemy 2.0, `psycopg[binary]`, `python-dotenv`, pytest
+- **Database:** PostgreSQL (Neon) in production; SQLite supported locally
+- **Hosting:** Frontend and backend deployed as separate Vercel projects (`backend/index.py` exposes `app`)
+
+## Project Structure
+
+```text
+backend/
+  app/
+    activities/     # Activity CRUD, session logs, heatmaps & analytics
+    auth/           # Register, login, logout, /me & session cookie auth
+    core/           # Config loading & SQLAlchemy DB setup
+    events/         # Companion event CRUD, resets & history heatmap
+    health/         # GET /api/health
+    models/         # User, Session, Activity, ActivityLog, Event, EventReset
+  migrations/       # SQL migration scripts
+  scripts/          # migrate.py helper
+  tests/            # pytest test suite
+  .env.example      # Environment variable template
+  index.py          # Vercel & local Flask entry point
+  requirements.txt
+
+frontend/
+  src/
+    app/            # App shell & DashboardHeader
+    components/ui/  # CursorAura, GrowthRingsBackground, hand-drawn doodles
+    features/       # activities/, auth/ (including SignInIntro), events/
+    lib/            # Motion constants, quotes, Temporal time helpers & tests
+    styles/         # Tailwind theme tokens & animations (index.css)
+    main.tsx
+  index.html
+  package.json
+  vite.config.ts    # Proxies /api/* to http://127.0.0.1:5000
+```
 
 ## Prerequisites
 
@@ -16,6 +59,19 @@ This README covers **Phase 0 (Project Setup)**: a React + TypeScript page that c
 
 > **Note (Windows PowerShell):** If `python` launches the Microsoft Store alias instead of Python 3.14, use the full path to your Python 3.14 executable (for example, `C:\Users\HP\AppData\Local\Python\bin\python.exe`) when creating the virtual environment.
 
+## Environment Variables
+
+Copy `backend/.env.example` to `backend/.env` and fill in your values (never commit `.env`):
+
+```env
+DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require
+SECRET_KEY=replace-with-a-long-random-string
+COOKIE_SECURE=false
+```
+
+- Set `COOKIE_SECURE=true` in production (HTTPS) so session cookies are marked `Secure`.
+- For local PostgreSQL/Neon schema updates, see the SQL files in `backend/migrations/` and run `backend/scripts/migrate.py`.
+
 ## Running Locally (PowerShell)
 
 Open two PowerShell terminals: one for the backend and one for the frontend.
@@ -23,25 +79,26 @@ Open two PowerShell terminals: one for the backend and one for the frontend.
 ### 1. Backend (Flask)
 
 ```powershell
-cd backend
+Set-Location backend
 
 # Create the virtual environment (only needed once)
-# Replace the path below if your Python 3.14 binary is installed elsewhere
 & "C:\Users\HP\AppData\Local\Python\bin\python.exe" -m venv .venv
 
 # Install dependencies
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
 # Run the Flask development server on http://127.0.0.1:5000
-.\.venv\Scripts\flask.exe --app index:app run --debug --port 5000
+.\.venv\Scripts\python.exe -m flask --app index:app run --debug --port 5000
 ```
 
-You can verify the endpoint directly at `http://127.0.0.1:5000/api/health` — it should return `{"status":"ok"}`.
+> Using `python.exe -m flask` avoids Windows `.exe` wrapper issues with `flask.exe`.
+
+Verify the backend directly at `http://127.0.0.1:5000/api/health` — it should return `{"status":"ok"}`.
 
 ### 2. Frontend (Vite + React)
 
 ```powershell
-cd frontend
+Set-Location frontend
 
 # Install dependencies (only needed once)
 npm install
@@ -50,21 +107,33 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:5000`.
+Open `http://localhost:5173`. The browser calls only relative `/api/...` URLs; Vite proxies them to `http://127.0.0.1:5000` in development.
+
+## API Overview
+
+| Prefix | Endpoints |
+| --- | --- |
+| `/api` | `GET /health` |
+| `/api/auth` | `POST /register`, `POST /login`, `POST /logout`, `GET /me` |
+| `/api/activities` | `GET ""`, `POST ""`, `PUT /<id>`, `DELETE /<id>`, `GET /<id>/logs?year=YYYY`, `POST /<id>/logs`, `PUT /<id>/logs/<log_id>`, `DELETE /<id>/logs/<log_id>`, `GET /<id>/analytics?range=week\|month\|year` |
+| `/api/events` | `GET ""`, `POST ""`, `PUT /<id>`, `DELETE /<id>`, `POST /<id>/reset`, `DELETE /<id>/reset/latest`, `GET /<id>/history?year=YYYY`, `POST /<id>/resets`, `DELETE /<id>/resets/<date>` |
+
+All activity and event queries are scoped to the authenticated user.
 
 ## Testing & Building
 
-### Backend test
+### Backend tests (pytest)
 
 ```powershell
-cd backend
-.\.venv\Scripts\pytest.exe
+Set-Location backend
+.\.venv\Scripts\python.exe -m pytest
 ```
 
-### Frontend type check & production build
+### Frontend type check, unit tests & production build
 
 ```powershell
-cd frontend
+Set-Location frontend
 npm run typecheck
+npm test
 npm run build
 ```
