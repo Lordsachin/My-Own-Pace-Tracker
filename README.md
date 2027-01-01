@@ -1,6 +1,6 @@
 # My Own Pace
 
-A minimalist, calm personal pace tracker for recording activities you want to return to, logging sessions over time, and visualizing consistency with heatmaps, growth rings, and hand-drawn SVG doodles.
+A minimalist, calm personal pace tracker for recording activities you want to return to, logging sessions over time and track your progress over time.
 
 ## Features
 
